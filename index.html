@@ -1,1 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Finanzas Personales</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162032;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #14b8a6;
+      --accent-2: #38bdf8;
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px;
+      justify-content: space-between; align-items: center;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, input, select {
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    button {
+      background: var(--panel);
+      color: var(--text);
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #042f2e;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    button.danger { background: #3f1d24; border-color: #7f1d1d; color: #fecaca; }
+    .grid { display: grid; gap: 14px; }
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin-bottom: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; }
+    .two-col { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 16px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+    input, select {
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 10px;
+    }
+    .accounts-list { display: grid; gap: 10px; }
+    .account-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel-2); padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .small { font-size: 0.8rem; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .tag-inc { color: var(--ok); font-weight: 600; }
+    .tag-exp { color: #fca5a5; font-weight: 600; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Panel de Finanzas Personales</h1>
+        <div class="subtitle">Saldo disponible en tarjetas, ahorros, trimestres y costos de construcción</div>
+      </div>
+      <div class="actions">
+        <button id="btnExportJson">Exportar JSON</button>
+        <button id="btnImportJson">Importar JSON</button>
+        <input type="file" id="fileImport" accept=".json" hidden />
+        <button id="btnExportCsv">Exportar CSV</button>
+        <button id="btnReset" class="danger">Restablecer demo</button>
+      </div>
+    </header>
 
+    <section class="grid kpis">
+      <div class="card"><div class="kpi-label">Ingresos</div><div class="kpi-value" id="kpiIncome">$0.00</div></div>
+      <div class="card"><div class="kpi-label">Gastos</div><div class="kpi-value" id="kpiExpense">$0.00</div></div>
+      <div class="card"><div class="kpi-label">Flujo neto</div><div class="kpi-value" id="kpiNet">$0.00</div></div>
+      <div class="card"><div class="kpi-label">Ahorros totales</div><div class="kpi-value" id="kpiSavings">$0.00</div></div>
+      <div class="card"><div class="kpi-label">Disponible tarjetas</div><div class="kpi-value" id="kpiCreditAvail">$0.00</div></div>
+    </section>
+
+    <section class="card" style="margin-bottom:16px;">
+      <h2 style="margin:0 0 12px; font-size:1.05rem;">Registrar movimiento</h2>
+      <form id="txForm" class="form-grid">
+        <label>Fecha <input type="date" id="txDate" required /></label>
+        <label>Tipo
+          <select id="txType">
+            <option value="Gasto">Gasto</option>
+            <option value="Ingreso">Ingreso</option>
+          </select>
+        </label>
+        <label>Categoría
+          <select id="txCategory">
+            <option value="Construcción">Construcción</option>
+            <option value="Hogar">Hogar</option>
+            <option value="Servicios">Servicios</option>
+            <option value="Alimentación">Alimentación</option>
+            <option value="Salario">Salario</option>
+            <option value="Ahorro">Ahorro</option>
+            <option value="Pago Tarjeta">Pago Tarjeta</option>
+            <option value="Otros">Otros</option>
+          </select>
+        </label>
+        <label>Subcategoría
+          <select id="txSubcategory">
+            <option value="Materiales">Materiales</option>
+            <option value="Mano de obra">Mano de obra</option>
+            <option value="Acabados">Acabados</option>
+            <option value="Herramientas">Herramientas</option>
+            <option value="General">General</option>
+          </select>
+        </label>
+        <label>Cuenta / Tarjeta <select id="txAccount"></select></label>
+        <label>Monto ($) <input type="number" id="txAmount" step="0.01" min="0.01" required /></label>
+        <label>Nota <input type="text" id="txNote" placeholder="Ej. Cemento, recibo..." /></label>
+        <label style="justify-content:flex-end;">
+          <button type="submit" class="primary">Guardar</button>
+        </label>
+      </form>
+    </section>
+
+    <section class="grid two-col">
+      <div class="card">
+        <h2 style="margin:0 0 10px; font-size:1.05rem;">Costos de construcción (pastel)</h2>
+        <canvas id="constructionChart"></canvas>
+      </div>
+      <div class="card">
+        <h2 style="margin:0 0 10px; font-size:1.05rem;">Ingresos vs. gastos por trimestre</h2>
+        <canvas id="quarterChart"></canvas>
+      </div>
+    </section>
+
+    <section class="grid two-col">
+      <div class="card">
+        <h2 style="margin:0 0 10px; font-size:1.05rem;">Ahorros</h2>
+        <div id="savingsList" class="accounts-list"></div>
+      </div>
+      <div class="card">
+        <h2 style="margin:0 0 10px; font-size:1.05rem;">Tarjetas de crédito (saldo disponible)</h2>
+        <div id="cardsList" class="accounts-list"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="toolbar">
+        <h2 style="margin:0; font-size:1.05rem;">Historial de movimientos</h2>
+        <div class="actions">
+          <select id="filterQuarter">
+            <option value="ALL">Todos los trimestres</option>
+            <option value="T1">T1 (Ene–Mar)</option>
+            <option value="T2">T2 (Abr–Jun)</option>
+            <option value="T3">T3 (Jul–Sep)</option>
+            <option value="T4">T4 (Oct–Dic)</option>
+          </select>
+          <select id="filterCategory">
+            <option value="ALL">Todas las categorías</option>
+            <option value="Construcción">Construcción</option>
+            <option value="Salario">Salario</option>
+            <option value="Servicios">Servicios</option>
+            <option value="Hogar">Hogar</option>
+            <option value="Alimentación">Alimentación</option>
+            <option value="Ahorro">Ahorro</option>
+            <option value="Pago Tarjeta">Pago Tarjeta</option>
+            <option value="Otros">Otros</option>
+          </select>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Trim.</th>
+              <th>Tipo</th>
+              <th>Categoría</th>
+              <th>Subcat.</th>
+              <th>Cuenta/Tarjeta</th>
+              <th>Monto</th>
+              <th>Nota</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "panel_finanzas_v1";
+    const defaultData = {
+      savings: [
+        { id: "sav1", name: "Cuenta Ahorro Principal", initial: 1200 },
+        { id: "sav2", name: "Fondo Emergencia", initial: 800 },
+        { id: "sav3", name: "Efectivo", initial: 150 }
+      ],
+      cards: [
+        { id: "cc1", name: "Tarjeta Visa", limit: 3000, baseUsed: 200 },
+        { id: "cc2", name: "Tarjeta Mastercard", limit: 2000, baseUsed: 100 }
+      ],
+      transactions: [
+        { id: "t1", date: "2026-01-15", type: "Ingreso", category: "Salario", subcategory: "General", account: "Cuenta Ahorro Principal", amount: 1600, note: "Nómina enero" },
+        { id: "t2", date: "2026-02-10", type: "Gasto", category: "Construcción", subcategory: "Materiales", account: "Tarjeta Visa", amount: 450, note: "Cemento y bloques" },
+        { id: "t3", date: "2026-03-22", type: "Gasto", category: "Construcción", subcategory: "Mano de obra", account: "Efectivo", amount: 320, note: "Albañil T1" },
+        { id: "t4", date: "2026-05-14", type: "Gasto", category: "Construcción", subcategory: "Acabados", account: "Tarjeta Mastercard", amount: 280, note: "Piso y pintura" },
+        { id: "t5", date: "2026-08-19", type: "Gasto", category: "Construcción", subcategory: "Herramientas", account: "Tarjeta Visa", amount: 110, note: "Herramientas" },
+        { id: "t6", date: "2026-10-05", type: "Gasto", category: "Servicios", subcategory: "General", account: "Cuenta Ahorro Principal", amount: 85, note: "Electricidad" }
+      ]
+    };
+
+    let state = loadState();
+    let pieChart, barChart;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(defaultData);
+      } catch {
+        return structuredClone(defaultData);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getQuarter(dateStr) {
+      const m = Number(dateStr.split("-")[1] || 1);
+      return "T" + Math.ceil(m / 3);
+    }
+
+    function fmt(n) {
+      return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n || 0);
+    }
+
+    function populateAccountsSelect() {
+      const sel = document.getElementById("txAccount");
+      const names = [
+        ...state.savings.map(s => s.name),
+        ...state.cards.map(c => c.name)
+      ];
+      sel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join("");
+    }
+
+    function computeBalances() {
+      const savBalances = state.savings.map(s => {
+        const delta = state.transactions.reduce((acc, t) => {
+          if (t.account !== s.name) return acc;
+          return acc + (t.type === "Ingreso" ? t.amount : -t.amount);
+        }, 0);
+        return { ...s, current: s.initial + delta };
+      });
+
+      const cardBalances = state.cards.map(c => {
+        const netCharges = state.transactions.reduce((acc, t) => {
+          if (t.account !== c.name) return acc;
+          return acc + (t.type === "Gasto" ? t.amount : -t.amount);
+        }, 0);
+        const used = Math.max(0, c.baseUsed + netCharges);
+        const available = c.limit - used;
+        return { ...c, used, available };
+      });
+
+      return { savBalances, cardBalances };
+    }
+
+    function render() {
+      populateAccountsSelect();
+      const { savBalances, cardBalances } = computeBalances();
+
+      const income = state.transactions.filter(t => t.type === "Ingreso").reduce((a, b) => a + b.amount, 0);
+      const expense = state.transactions.filter(t => t.type === "Gasto").reduce((a, b) => a + b.amount, 0);
+      const savingsTotal = savBalances.reduce((a, b) => a + b.current, 0);
+      const creditAvailTotal = cardBalances.reduce((a, b) => a + b.available, 0);
+
+      document.getElementById("kpiIncome").textContent = fmt(income);
+      document.getElementById("kpiExpense").textContent = fmt(expense);
+      document.getElementById("kpiNet").textContent = fmt(income - expense);
+      document.getElementById("kpiSavings").textContent = fmt(savingsTotal);
+      document.getElementById("kpiCreditAvail").textContent = fmt(creditAvailTotal);
+
+      document.getElementById("savingsList").innerHTML = savBalances.map(s => `
+        <div class="account-row">
+          <div><strong>${s.name}</strong><div class="small">Base: ${fmt(s.initial)}</div></div>
+          <strong>${fmt(s.current)}</strong>
+        </div>
+      `).join("");
+
+      document.getElementById("cardsList").innerHTML = cardBalances.map(c => `
+        <div class="account-row">
+          <div>
+            <strong>${c.name}</strong>
+            <div class="small">Usado: ${fmt(c.used)} / Límite: ${fmt(c.limit)}</div>
+          </div>
+          <div style="text-align:right;">
+            <strong>${fmt(c.available)}</strong>
+            <div class="small">Disponible</div>
+          </div>
+        </div>
+      `).join("");
+
+      const qFilter = document.getElementById("filterQuarter").value;
+      const cFilter = document.getElementById("filterCategory").value;
+      const filtered = state.transactions
+        .filter(t => (qFilter === "ALL" || getQuarter(t.date) === qFilter))
+        .filter(t => (cFilter === "ALL" || t.category === cFilter))
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      document.getElementById("txTableBody").innerHTML = filtered.map(t => `
+        <tr>
+          <td>${t.date}</td>
+          <td>${getQuarter(t.date)}</td>
+          <td class="${t.type === "Ingreso" ? "tag-inc" : "tag-exp"}">${t.type}</td>
+          <td>${t.category}</td>
+          <td>${t.subcategory}</td>
+          <td>${t.account}</td>
+          <td>${fmt(t.amount)}</td>
+          <td>${t.note || ""}</td>
+          <td><button onclick="deleteTx('${t.id}')" class="danger" style="padding:4px 8px;">✕</button></td>
+        </tr>
+      `).join("");
+
+      renderCharts();
+    }
+
+    function renderCharts() {
+      const subcats = ["Materiales", "Mano de obra", "Acabados", "Herramientas", "General"];
+      const cValues = subcats.map(sc =>
+        state.transactions
+          .filter(t => t.type === "Gasto" && t.category === "Construcción" && t.subcategory === sc)
+          .reduce((a, b) => a + b.amount, 0)
+      );
+
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(document.getElementById("constructionChart"), {
+        type: "pie",
+        data: {
+          labels: subcats,
+          datasets: [{
+            data: cValues,
+            backgroundColor: ["#14b8a6", "#38bdf8", "#f59e0b", "#a78bfa", "#64748b"]
+          }]
+        }
+      });
+
+      const quarters = ["T1", "T2", "T3", "T4"];
+      const incQ = quarters.map(q => state.transactions.filter(t => t.type === "Ingreso" && getQuarter(t.date) === q).reduce((a, b) => a + b.amount, 0));
+      const expQ = quarters.map(q => state.transactions.filter(t => t.type === "Gasto" && getQuarter(t.date) === q).reduce((a, b) => a + b.amount, 0));
+
+      if (barChart) barChart.destroy();
+      barChart = new Chart(document.getElementById("quarterChart"), {
+        type: "bar",
+        data: {
+          labels: quarters,
+          datasets: [
+            { label: "Ingresos", data: incQ, backgroundColor: "#14b8a6" },
+            { label: "Gastos", data: expQ, backgroundColor: "#f87171" }
+          ]
+        },
+        options: { scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    window.deleteTx = function(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveState();
+      render();
+    };
+
+    document.getElementById("txForm").addEventListener("submit", e => {
+      e.preventDefault();
+      state.transactions.push({
+        id: "tx_" + Date.now(),
+        date: document.getElementById("txDate").value,
+        type: document.getElementById("txType").value,
+        category: document.getElementById("txCategory").value,
+        subcategory: document.getElementById("txSubcategory").value,
+        account: document.getElementById("txAccount").value,
+        amount: Number(document.getElementById("txAmount").value),
+        note: document.getElementById("txNote").value.trim()
+      });
+      saveState();
+      e.target.reset();
+      document.getElementById("txDate").value = new Date().toISOString().slice(0, 10);
+      render();
+    });
+
+    document.getElementById("filterQuarter").addEventListener("change", render);
+    document.getElementById("filterCategory").addEventListener("change", render);
+
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "respaldo-finanzas.json";
+      a.click();
+    });
+
+    document.getElementById("btnImportJson").addEventListener("click", () => document.getElementById("fileImport").click());
+    document.getElementById("fileImport").addEventListener("change", async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      state = JSON.parse(await file.text());
+      saveState();
+      render();
+    });
+
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const header = ["fecha,trimestre,tipo,categoria,subcategoria,cuenta,monto,nota"];
+      const rows = state.transactions.map(t =>
+        [t.date, getQuarter(t.date), t.type, t.category, t.subcategory, `"${t.account}"`, t.amount, `"${(t.note || "").replaceAll('"', '""')}"`].join(",")
+      );
+      const blob = new Blob([header.concat(rows).join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "movimientos-finanzas.csv";
+      a.click();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      if (!confirm("¿Restablecer los datos de ejemplo?")) return;
+      state = structuredClone(defaultData);
+      saveState();
+      render();
+    });
+
+    document.getElementById("txDate").value = new Date().toISOString().slice(0, 10);
+    render();
+  </script>
+</body>
+</html>
